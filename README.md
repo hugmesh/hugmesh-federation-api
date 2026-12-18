@@ -25,14 +25,14 @@ It reuses two proven references: a DB-backed federation engine and the
 
 ## Current State
 
-> Snapshot as of 2026-10-07 (`main` at 3133d2c). ✅ shipped (merged to `main`) ·
+> Snapshot as of 2026-11-04 (`main` at 44db3ea). ✅ shipped (merged to `main`) ·
 > 🚧 in-flight · 🔭 planned.
 
 - ✅ **On the unified org baseline.** Spring Boot 4.0.7 / Spring
   Cloud 2025.1.2 (Spring Framework 7 / Spring Security 7 / Jackson 3, Java 25 LTS,
-  GraalVM-native-ready). It inherits `net.hugmesh:hugmesh-parent:2.8.0`
+  GraalVM-native-ready). It inherits `net.hugmesh:hugmesh-parent:2.10.0-beta.1`
   (a child of `spring-boot-starter-parent:4.0.7`) and consumes
-  `net.hugmesh:hugmesh-commons` (2.1.0, the version `hugmesh-parent` manages) for the shared security/tenancy
+  `net.hugmesh:hugmesh-commons:2.3.0-beta.1` for the shared security/tenancy
   primitives (`CasdoorAuthorities`, `DomainRegistry`, `PrincipalDomain`, `Roles`,
   `TenancyResourceServerConfig`). The local copies were deleted; see *Shared
   commons library*.
@@ -61,23 +61,28 @@ It reuses two proven references: a DB-backed federation engine and the
   an automated system-findings queue for edge-AI content moderation, and the
   optional-service and static-union module seeds. MFA_SATISFIED authority parity is
   inherited from the commons converter and ships dark (`app.mfa.enabled`, default
-  `false`, so the marker is never emitted). **No federation route gates on it**
-  today.
+  `false`, so the marker is never emitted). Two write surfaces carry an MFA
+  step-up that is inert while the flag is off (see *Security*).
 - ✅ **GitLab CI for tests and pen-tests** (`.gitlab-ci.yml`). The continuous-OWASP pen-test stages
   (Dependency-Check SCA + ZAP DAST + nuclei, advisory) extend the org-wide template
-  from `hugmesh-generator`. **GitHub Actions has one workflow**, `.github/workflows/release.yml`:
-  manual only (`workflow_dispatch`), it builds the image and pushes it to
-  `ghcr.io/hugmesh/hugmesh-federation-api`.
+  from `hugmesh-generator`. **GitHub Actions has two workflows.**
+  `.github/workflows/ci.yml` runs the suite (`./mvnw -B verify -DskipITs`) on every
+  pull request and on a push to `main` or `release/X.Y` (see *GitHub CI*).
+  `.github/workflows/release.yml` builds, signs and pushes the image to
+  `ghcr.io/hugmesh/hugmesh-federation-api` on a push to `main` or `release/X.Y`, on a
+  `v*` tag, or on manual dispatch, and never on a pull request (see *Releases*).
 - Open items are in *Deferred / stubbed* and *Roadmap*. The vanity
   publish trigger, moderation auto-apply and the gateway allowlist entry for the
-  public vanity and capabilities reads are shipped.
+  public vanity and capabilities reads are shipped; the open entries are the
+  platform-wide MFA flag (the step-up here waits on it) and the rest of the tailnet
+  module class, whose registration write surface has shipped.
 
 ## Where it sits in the architecture
 
 | | |
 |---|---|
 | **Tier** | Backend BFF / platform service (reactive Spring Boot, behind the gateway). |
-| **Namespace** | `net.hugmesh.federation` (artifact `federation`; image built by GitLab CI, or by the manual GitHub release workflow). |
+| **Namespace** | `net.hugmesh.federation` (artifact `federation`; image built by GitLab CI, or by the GitHub release workflow, see *Releases*). |
 | **Issuer / auth** | Casdoor JWT OAuth2 **resource server**. Tokens arrive already validated by the gateway; this service re-validates the JWT and maps Casdoor claims → Spring authorities with the **canonical converter from `hugmesh-commons`** (extracted from the `hugmesh-gateway` code, so authorities are identical across the platform). |
 | **Tenancy** | Multi-brand / multi-tenant. The brand a token belongs to is keyed on the **cryptographically-validated issuer** (one Casdoor per brand → distinct `iss`) → a single `DOMAIN_<x>` authority, never a user-settable claim. See *Multi-tenancy (domain scoping)*. |
 | **Upstream callers** | the Angular host shells (manifest + capabilities + vanity), the `hugmesh-remote-fragment` sync fleet (bundle fetch), the registration mint paths / actions / user-bff / admin-bff (username check, bundle upload, vanity publish), mod-bff / admin-bff (moderation, findings, `overrides/clear-source`). |
@@ -131,15 +136,16 @@ flowchart TB
 - **Cassandra-reactive** driver for a best-effort manifest write-through cache
   (disabled by default; degrades gracefully when absent).
 - Optional **server-side mTLS** (TLSv1.3, client-cert-required) for API↔API calls.
-- GraalVM **native** profile + AOT hints. **GitLab CI** (`.gitlab-ci.yml`) plus
-  one manual GitHub Actions release workflow (`.github/workflows/release.yml`).
+- GraalVM **native** profile + AOT hints. **GitLab CI** (`.gitlab-ci.yml`) plus two
+  GitHub Actions workflows: the test suite on pull requests (`.github/workflows/ci.yml`,
+  see *GitHub CI*) and the release (`.github/workflows/release.yml`, see *Releases*).
 
 ## Shared commons library (`hugmesh-parent` + `hugmesh-commons`)
 
 This service was the **first adopter** of the org's shared Maven artifacts. Two
 de-duplication moves:
 
-1. **Parent POM →** `net.hugmesh:hugmesh-parent:2.8.0` (itself a child of
+1. **Parent POM →** `net.hugmesh:hugmesh-parent:2.10.0-beta.1` (itself a child of
    `spring-boot-starter-parent:4.0.7`, so the Spring Boot dependency/plugin
    management is inherited transitively). The parent consolidates the reactive-BFF
    `<dependencies>` (webflux/actuator/security/oauth2-resource-server/validation,
@@ -149,7 +155,7 @@ de-duplication moves:
    `commons-text`, `data-cassandra-reactive`, the AWS `s3` client, and the
    (now-version-managed) resilience4j artifacts.
 
-2. **Shared security/tenancy/web →** `net.hugmesh:hugmesh-commons` (2.1.0, managed by `hugmesh-parent:2.8.0`).
+2. **Shared security/tenancy/web →** `net.hugmesh:hugmesh-commons:2.3.0-beta.1`.
    The local copies of `security.{Roles,DomainRegistry,DomainScope}` and
    `config.{CasdoorAuthorities,TenancyResourceServerConfig}` were **deleted** and
    replaced by:
@@ -224,6 +230,24 @@ test-gated build (`stages: [security, dast, pentest, test, build]`):
 - The pen-test stage is **advisory** (`allow_failure: true`). It reports, never
   gates `build:image`, and runs on the default branch and merge requests.
 - It is a dev/CI-pipeline control, not a deployed CronJob or a runtime/UI trigger.
+
+### GitHub CI
+
+`.github/workflows/ci.yml` runs `./mvnw -B -s .github/maven-ci-settings.xml verify -DskipITs`
+on every pull request and on a push to `main` or `release/X.Y`, on a GitHub-hosted
+runner with Temurin 25 and Docker for the Testcontainers suites. It exists because
+`release.yml` builds the image with `-DskipTests`: before it, nothing on GitHub ran
+the suite, and the 0.4.0-beta.2 release went green on a commit whose
+`ReadmeFactsGuardTest` was red. It reads the `net.hugmesh` libraries from GitHub
+Packages with the `PACKAGES_READ_TOKEN` secret, so a pull request from a fork (which
+gets no secrets) stops at the secret check and says why.
+
+`CiSuiteWorkflowGuardTest` parses the workflow as YAML and pins it: the two triggers
+with no filter, the one job on a hosted runner, every step up to and including the
+suite command, and the absence of anything that can skip or soften the suite (an `if`,
+`continue-on-error`, a matrix, `env`, `defaults`, `shell`). Change `ci.yml` and that
+test together. The test runs only where the suite runs: a pull request that switches
+the suite off in `ci.yml` is not red on GitHub, so run `./mvnw test` on such a change.
 
 ## Endpoints (the public surface)
 
@@ -691,14 +715,20 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
   `kind='remote-shell'`, `mountAt /character-forge`, `requiresRole ROLE_USER`,
   **`enabled=false` + `visibility='internal'`**). Seeded INERT; a DEFAULT-OFF
   optional service, flipped on when the operator installs the slug.
+- **Seed hosts after the rebrand (PR #16).** Every module seed (`022`–`025`,
+  `028`, `029`, `031`, `033`, `038`) now carries the `hugmesh-<slug>-ui` Service
+  host directly, so a fresh database never holds the retired brand's host. Each
+  edited changeSet is marked `<validCheckSum>ANY</validCheckSum>`, so a database
+  that ran the original INSERT keeps starting cleanly (a RAN changeSet never
+  re-executes, so its rows are repointed by `039` / `041` below).
 - **`039`**: rebrand follow-up to `038`. It repoints the character-forge
   `remote_entry_url` from the sibling UI's pre-rebrand k8s Service short-name
-  to **`hugmesh-character-forge-ui`**. It is an
-  **additive `UPDATE`, not an edit of the merged `038` INSERT**: `038` may already
-  have run, so rewriting it in place would break its Liquibase checksum *and* still
-  leave migrated rows on the dead Service (a RAN changeSet never re-executes).
-  Guarded on the exact pre-rebrand URL, so it is idempotent and never clobbers a
-  superadmin override; `<rollback>` restores the old value. **Deploy ordering:** it must
+  to **`hugmesh-character-forge-ui`** on a database seeded before the rebrand.
+  The `UPDATE` matches the old host by **shape** (a ten-character brand prefix,
+  spelled with single-character `LIKE` wildcards, so the changelog never names the
+  retired brand), which makes it idempotent and keeps a superadmin override of a
+  different shape untouched; on a fresh database it records `MARK_RAN`.
+  `<rollback>` restores the old value. **Deploy ordering:** it must
   not reach a cluster ahead of the matching generator manifest rename
   (`specs/cluster/manifests/character-forge/`). The `character-forge` **slug** and the
   `/character-forge/**` + `/bff/character-forge/**` route prefixes are FROZEN; only
@@ -708,13 +738,15 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
   `visibility='internal'`, **`enabled=true`**, `remote_entry_url`
   `http://hugmesh-character-studio-ui:8080/remoteEntry.json`). Unlike `038` it is
   seeded enabled: the UI already served `remoteEntry.json` with no registry row, so
-  the capabilities projection could not report it.
-- **`041`**: the same additive rebrand `UPDATE` as `039`, ten changesets
+  the capabilities projection could not report it. Seeded after the rebrand, so no
+  `UPDATE` covers it.
+- **`041`**: the same shape-guarded rebrand `UPDATE` as `039`, ten changesets
   (`041-1`…`041-10`) for the `forum`, `mastodon`, `matrix`, `games`, `wiki`, `mod`,
-  `apidocs`, `user`, `owncast` and `tube` rows. Each repoints `remote_entry_url` from
-  the `snapdragon-*` Service name to the `hugmesh-*` one, guarded on the exact old
-  URL. Slugs, `mountAt` values and route prefixes stay frozen. Same deploy-ordering
-  caveat as `039`.
+  `apidocs`, `user`, `owncast` and `tube` rows. Each repoints `remote_entry_url`
+  from the pre-rebrand Service host to the `hugmesh-*` one. Slugs, `mountAt`
+  values and route prefixes stay frozen. Same deploy-ordering caveat as `039`.
+  `RebrandRemoteEntryMigrationTest` pins both paths (fresh database: all eleven
+  `MARK_RAN`; pre-rebrand rows: repointed, an override of another shape kept).
 
 ### A note on the JSON columns (honest constraint — corrected)
 
@@ -752,7 +784,10 @@ parameter confirmed the write path.
 - Profile split for the springdoc spec/UI: **permitAll** under `dev`/`test` (so
   `gen:fetch` can curl `/v3/api-docs` without a token), **ROLE_ADMIN** in prod.
 - Probes `/actuator/health`, `/actuator/health/**` and `/actuator/info` are
-  **permitAll**; only `health` and `info` are exposed.
+  **permitAll**; only `health` and `info` are exposed. Every other `/actuator/**`
+  path is **ROLE_ADMIN / SUPERADMIN**, declared right after the probes, so a wider
+  exposure list (an env override, a new starter) fails closed instead of falling
+  through to the `authenticated()` floor (`ActuatorGateSliceTest`).
 - Path rules (all declared before the `anyExchange().authenticated()` catch-all):
   vanity + capabilities = **permitAll** (public reads); username = **ROLE_SERVICE
   / ADMIN** (internal oracle); modules + overrides = **ROLE_ADMIN**; moderation =
@@ -782,9 +817,16 @@ parameter confirmed the write path.
   `X-Frame-Options: DENY`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`).
   No `Strict-Transport-Security` or `Permissions-Policy`: this is a JSON API behind
   the TLS front door. CSRF is disabled (stateless bearer-token API).
-- **MFA floor ships dark.** `app.mfa.enabled` (default `false`) and
+- **MFA step-up ships dark.** `app.mfa.enabled` (default `false`) and
   `app.mfa.freshness-window` (default `600000` ms) feed the commons converter. With the
-  default the `MFA_SATISFIED` marker is never produced, and no route gates on it.
+  default the `MFA_SATISFIED` marker is never produced. Two privileged write
+  surfaces are wrapped in `SecurityConfig.stepUp`: the mutating verbs
+  (POST/PUT/PATCH/DELETE) of `/api/federation/admin/modules/**` and
+  `POST /api/federation/moderation/{id}/decide`. While the flag is off the wrapper
+  returns the route's own rule unchanged; once it is on, the caller must satisfy
+  that rule **and** hold `MFA_SATISFIED`, which the converter derives only from a
+  fresh `mfa_satisfied_at` claim (a forged `permissions` entry is dropped). Reads
+  and `refer` are not step-up gated (`MfaStepUpPathGateSliceTest`).
 - **Bean Validation** on all write/path inputs (`ValidationPatterns` +
   `ValidationExceptionHandler`), so API-enforced vocabularies match the DB CHECK
   constraints (the `018` enum parity).
@@ -840,7 +882,7 @@ cached body, and a brand-B mutation (`OverrideService.applyUserScope` /
                      # REAL Postgres via Testcontainers, so a working Docker daemon
                      # IS required to run `./mvnw test` to completion (CI's `test:mvn`
                      # job attaches a `docker:27-dind` service for exactly this).
-./mvnw package       # builds target/federation-0.2.0.jar
+./mvnw package       # builds target/federation-0.6.0-beta.1.jar
 ./mvnw -Pnative native:compile   # GraalVM binary (needs a GraalVM host)
 make pentest         # local pen-test self-scan: pentest-sca + pentest-dast
 make pentest-sca     # OWASP Dependency-Check (CVSS >= 9 fails)
@@ -896,6 +938,41 @@ Postgres; see `FederationApplicationContextTest` and `application-test.yml`):
   fail-closed decoder, and HTTP authz per role.
 - `FederationApplicationContextTest`: full-context boot with degraded defaults.
 
+## Releases (beta and stable channels)
+
+The version is the project `<version>` in `pom.xml`, currently `0.6.0-beta.1`.
+`.github/workflows/release.yml` publishes `ghcr.io/hugmesh/hugmesh-federation-api`,
+and the release channel comes from the tag (`scripts/release-channel.sh` decides it;
+`scripts/test-release-channel.sh` tests it and runs first in the version job):
+
+- a push to `main` pushes `:main` and `:sha-<12 hex>`;
+- a push to `release/X.Y` pushes `:sha-<12 hex>` only (the pom must be on `X.Y.*`;
+  any other `release/*` name is refused);
+- the tag `vX.Y.Z-beta.N` (beta channel, the commit must be on `main`) pushes
+  `:X.Y.Z-beta.N`, `:beta` and `:sha-<12 hex>`, and creates a GitHub Release marked
+  prerelease and not latest;
+- the tag `vX.Y.Z` (stable channel, the commit must be on `release/X.Y`) pushes
+  `:X.Y.Z` and `:sha-<12 hex>`, plus `:X.Y` when no newer `vX.Y.*` is published and
+  `:latest` when no newer stable `vA.B.C` is published. A patch on an older line
+  moves `:X.Y` but not `:latest`, and its GitHub Release is not marked latest;
+- any other tag (for example `-rc.N`) is refused. The tag must equal `v` + the pom
+  version, and an existing `:X.Y.Z` / `:X.Y.Z-beta.N` is never overwritten: a beta
+  fix raises N (`-beta.2`), a stable fix is the next patch on `release/X.Y`;
+- a manual dispatch on a `v*` tag re-runs that release; on `main` or `release/X.Y`
+  it is a branch build. A dispatch re-run only helps when the image was never
+  pushed: once `:<version>` exists the run stops at the overwrite check. If only
+  the GitHub Release step failed, use "Re-run failed jobs" on the original run;
+  whether `:X.Y`, `:latest` and the Latest mark move is decided again right before
+  the push and right before the release is created, so a re-run never moves them
+  back to an older line.
+
+Every pushed tag is checked to resolve to the one signed digest. The image build
+needs the `net.hugmesh` libraries (parent `2.10.0-beta.1`, commons `2.3.0-beta.1`)
+to be readable from GitHub Packages first, and the `PACKAGES_READ_TOKEN` secret.
+Jobs run on the runner named by the `RUNS_ON_PUBLISH` variable (a JSON array)
+for `main`, `v*` tags and their dispatches, and on hosted `ubuntu-latest`
+otherwise (`release/X.Y` included) or when the variable is unset.
+
 ## Configuration (env)
 
 | Env | Default | Purpose |
@@ -920,8 +997,9 @@ Postgres; see `FederationApplicationContextTest` and `application-test.yml`):
 | `SSL_KEY_STORE` / `SSL_TRUST_STORE` (+ passwords) | `/stores/…p12` | PKCS12 identity + cluster-CA truststore |
 | `SPRING_PROFILES_ACTIVE` | (prod) | `dev` / `test` open the spec |
 
-Two more properties have no env var in `application.yml`: `app.mfa.enabled` (`false`) and
-`app.mfa.freshness-window` (`600000` ms).
+Two more properties are not in `application.yml` at all and have no env var:
+`app.mfa.enabled` (`false`) and `app.mfa.freshness-window` (`600000` ms). Their
+defaults are the `@Value` fallbacks in `SecurityConfig`.
 
 ## Deferred / stubbed (honest)
 
@@ -973,6 +1051,16 @@ Shipped, kept here because other docs refer to them:
   The dedicated, narrower `POST /api/federation/moderation/recommend-instance-block`
   (`kind` hardcoded server-side, no list/refer/decide capability) fixes that without
   widening the general gate. See `ModerationRecommendInstanceBlockRoleGateTest`.
+- ✅ **Gateway public-path allowlist (cross-service).** Shipped in
+  `hugmesh-gateway`. The shared gateway image ends every chain with
+  `anyExchange().authenticated()`. The three entries `/api/federation/vanity`,
+  `/api/federation/vanity/**` and `/api/federation/capabilities` live in the gateway's
+  `FE_SHELL_PUBLIC_GET_PATHS` constant (`SecurityConfig.java`, not in `PUBLIC_PATHS`),
+  which applies on the fe tier only and to GET only. `CanonicalSeed.java` seeds the
+  same three routes as `PUBLIC`, so the fe-gateway no longer 401s the anonymous public
+  read before it reaches federation. The compose route-access seed
+  (`compose/route-access-seed.sql`) carries the same rows since `hugmesh-gateway`
+  PR #36 (issue #34).
 
 ## Roadmap
 
@@ -985,8 +1073,10 @@ Cross-service / platform roadmap (other repos own the bulk; noted here for shape
 - 🔭 **Casdoor MFA enforcement** (platform auth roadmap; design-complete, admin-bff
   Liquibase 150-band, `gateway_route_access.mfa_required` fail-closed gating). The
   shared commons converter can emit the `MFA_SATISFIED` authority (parity with
-  the gateway) once `app.mfa.enabled` is turned on (default `false`), but **no federation route gates on it today**;
-  if fail-closed MFA gating is ever extended to federation routes it will be noted here.
+  the gateway) once `app.mfa.enabled` is turned on (default `false`). The federation
+  side is in place and dark: the step-up wrapper on the `/admin/modules` writes and
+  on `moderation/{id}/decide` (see *Security*) does nothing until the platform
+  flips the flag. What remains is the platform-wide flip, owned elsewhere.
 - 🚧 **Superadmin Service Catalog TAILSCALE-VPN-ONLY federated remotes.** The in-flight
   superadmin Service Catalog will register tailnet-only federated remote modules in
   *this* registry as a future module class (off the public UI, gateway role-blocked

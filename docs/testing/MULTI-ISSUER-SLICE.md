@@ -56,6 +56,8 @@ Boot context**: the production `authorizeExchange` policy and OAuth2 resource-se
 wiring run as deployed, in a fast slice.
 
 Helpers: `sliceClient(registry, resolverProvider, controllers...)` (builds the client),
+`mfaSliceClient(...)` (the same chain with `app.mfa.enabled=true`, so the step-up
+wrappers are live; the per-issuer resolver must be built with MFA on too),
 `provider(resolver)` (the multi-issuer swap) and `absent()` (single-issuer
 `o.jwt(...)` path).
 
@@ -77,6 +79,12 @@ So the tests split in two:
 
 - **`MultiIssuerSecuritySliceTest`** + **`SecurityConfigPathGateSliceTest`**: the
   lightweight slice (no context). Path-gate rules, multi-issuer decoder, fail-closed.
+- **`ActuatorGateSliceTest`**: the same slice on `/actuator/**`. The three probes are
+  public; every other actuator path is ADMIN/SUPERADMIN, a plain ROLE_USER is 403.
+- **`MfaStepUpPathGateSliceTest`**: the slice built twice, with the MFA flag off
+  (`sliceClient`) and on (`mfaSliceClient`). Off: the `/admin/modules` writes and
+  `moderation/{id}/decide` behave as their base rule. On: the same calls are 403
+  without the `MFA_SATISFIED` marker and pass with a fresh `mfa_satisfied_at` claim.
 - **`AdminModulePathGateSliceTest`**: the same lightweight slice pointed at
   `/api/federation/admin/modules/**`. Its load-bearing assertion is the gate's
   **narrowness**. Unlike the sibling `/api/federation/modules/**` rule

@@ -9,9 +9,13 @@ Two independent layers defend this API.
    public reads: `GET /api/federation/vanity` (and `/vanity/**`),
    `GET /api/federation/capabilities`, and the probes `/actuator/health`,
    `/actuator/health/**` and `/actuator/info`. `SecurityConfig` enforces the finer
-   rules: modules/overrides = `ROLE_ADMIN`, moderation = `ROLE_MOD`/`ROLE_ADMIN`,
+   rules: every other `/actuator/**` path = `ROLE_ADMIN`/`ROLE_SUPERADMIN` (declared
+   right after the probes, so a widened exposure list fails closed),
+   modules/overrides = `ROLE_ADMIN`, moderation = `ROLE_MOD`/`ROLE_ADMIN`,
    manifest GET + bundles = authenticated, and `ROLE_SUPERADMIN` on every
-   privileged gate. The README's *Security* section lists every path rule.
+   privileged gate. The mutating `/admin/modules` verbs and `moderation/{id}/decide`
+   also require `MFA_SATISFIED` once `app.mfa.enabled` is on (off by default, so the
+   step-up is inert today). The README's *Security* section lists every path rule.
 
 2. **Mutual TLS, the API-to-API trust boundary (transport layer).** In-cluster,
    the TLS handshake **requires a client certificate that chains to the cluster CA
@@ -74,7 +78,9 @@ staged for the (not-yet-active) Forgejo/ArgoCD
 the dual-home rationale. The mirror has drifted. The generator copy sets the Cassandra
 manifest-cache block differently (CQL auth on with user `federation_cass`, local
 datacenter `datacenter1`, a `hugmesh.net/cassandra-access: dml` pod annotation), while
-this repo's copy keeps CQL auth off and `dc1`. The mTLS wiring is identical in both.
+this repo's copy keeps CQL auth off and `dc1`; the generator copy also pins
+`CASDOOR_JWKS_URI` to the in-cluster Casdoor service, which this copy does not set.
+The mTLS wiring (the `build-keystore` initContainer and the `SSL_*` env) is identical in both.
 Both copies carry the enforcement wiring: a
 `build-keystore` initContainer assembles `keystore.p12` (this pod's Vault-PKI
 identity, from the ESO-synced `hugmesh-federation-api-mtls` Secret) +
