@@ -229,7 +229,7 @@ public class AdminModuleService {
         if (url != null) {
             return url;
         }
-        return metadataGuard(req.metadata(), req.slug());
+        return metadataGuard(req.metadata());
     }
 
     /** Re-parses {@code remoteEntryUrl} as a real {@link URI}: http(s) scheme + a
@@ -261,7 +261,7 @@ public class AdminModuleService {
      * match the platform shapes. Other keys pass through untouched — metadata is
      * free-form by contract; only the two keys the platform ACTS on are pinned.
      */
-    private static ResponseStatusException metadataGuard(String metadata, String moduleSlug) {
+    private static ResponseStatusException metadataGuard(String metadata) {
         if (metadata == null) {
             return null;
         }
@@ -279,10 +279,6 @@ public class AdminModuleService {
             return new ResponseStatusException(BAD_REQUEST,
                     "metadata.mountAt must be an absolute mount path (/<segments>, "
                             + "alnum + / _ - only)");
-        }
-        String pagesProblem = LivePageRules.problem(node.get("pages"), moduleSlug);
-        if (pagesProblem != null) {
-            return new ResponseStatusException(BAD_REQUEST, "metadata." + pagesProblem);
         }
         JsonNode requiresRole = node.get("requiresRole");
         if (requiresRole != null
