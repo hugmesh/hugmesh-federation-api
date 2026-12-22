@@ -758,6 +758,17 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
   `GET /api/federation/pages`, which filters every page by the visitor's audience on the
   server; authored pages win a clash with a module's page, at most 12 per domain. Written by
   ADMIN/SUPERADMIN under `/api/federation/pages/authored/**`.
+- **`044`**: the multi-brand cut-over re-stamp (hugmesh-generator#344). Inert until
+  `APP_TENANCY_ISSUERS` names exactly one brand on the trusted issuer; that boot moves every
+  `domain='default'` row in `federation_modules`, `federation_override`,
+  `moderation_requests`, `user_modules` and `system_findings` to the brand, in one
+  transaction, before serving. Without it the brand's principals get an empty manifest.
+  After the armed boot, pin `SPRING_LIQUIBASE_PARAMETERS_FEDERATION_RESTAMP_TARGET_DOMAIN`
+  to the brand (it is part of the changeset checksum). Two things it does not cover: a
+  module-registration changeset added after `044` inserts at the column default
+  `'default'`, so on a cut-over cluster it must stamp the brand itself; and a SUPERADMIN
+  write still stamps `'default'` (`ModuleRegistryService`), which a brand principal does
+  not read. See the changelog header.
 
 ### A note on the JSON columns (honest constraint — corrected)
 

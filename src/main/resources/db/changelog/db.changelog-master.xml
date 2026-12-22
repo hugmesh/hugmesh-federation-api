@@ -186,4 +186,7 @@
     <include file="db/changelog/041-rebrand-module-remote-entries.xml"/>
     <include file="db/changelog/042-live-page-source.xml"/>
     <include file="db/changelog/043-live-page.xml"/>
+    <!-- 044: multi-brand cut-over re-stamp (hugmesh-generator#344). Inert until exactly one
+         brand is configured; see its header. -->
+    <include file="db/changelog/044-restamp-default-domain.xml"/>
 </databaseChangeLog>
