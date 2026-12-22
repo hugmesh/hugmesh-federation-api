@@ -184,4 +184,6 @@
     <include file="db/changelog/039-rebrand-character-forge-remote-entry.xml"/>
     <include file="db/changelog/040-register-character-studio-module.xml"/>
     <include file="db/changelog/041-rebrand-module-remote-entries.xml"/>
+    <include file="db/changelog/042-live-page-source.xml"/>
+    <include file="db/changelog/043-live-page.xml"/>
 </databaseChangeLog>

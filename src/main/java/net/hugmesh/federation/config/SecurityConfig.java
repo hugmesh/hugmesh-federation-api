@@ -196,6 +196,12 @@ public class SecurityConfig {
         // logged-out / non-admin host reads it to grey-out OPTIONAL services that are
         // absent / disabled. GET-only, caller-independent, no internal detail.
         ex.pathMatchers(HttpMethod.GET, "/api/federation/capabilities").permitAll();
+        // Live pages (#1603): the READ is public like capabilities (the service filters every page by
+        // the visitor's standing, so a body only goes to someone its audience admits). Choosing which
+        // copy a domain shows is a domain ADMIN's (or SUPERADMIN's) write, scoped to their own domain.
+        ex.pathMatchers(HttpMethod.GET, "/api/federation/pages").permitAll();
+        ex.pathMatchers("/api/federation/pages/source/**", "/api/federation/pages/authored", "/api/federation/pages/authored/**")
+                .hasAnyRole("ADMIN", "SUPERADMIN");
         // Username availability / confusable check = INTERNAL / ROLE_SERVICE (or
         // ADMIN / SUPERADMIN). NOT public — every response is an enumeration oracle.
         // SUPERADMIN reaches it as the cross-domain infra role. Declared BEFORE the
