@@ -747,6 +747,17 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
   values and route prefixes stay frozen. Same deploy-ordering caveat as `039`.
   `RebrandRemoteEntryMigrationTest` pins both paths (fresh database: all eleven
   `MARK_RAN`; pre-rebrand rows: repointed, an override of another shape kept).
+- **`042`**: `live_page_source` (hugmesh-generator#1603). Per `(domain, slug)`, which copy of
+  a page shows when a static page (deployed by the repo/ArgoCD) and a live one share an
+  address: `static` (the default, no row) or `live`. Chosen by a domain ADMIN from the web UI
+  (`PUT`/`DELETE /api/federation/pages/source/{slug}`, own domain only).
+- **`043`**: `live_page` and `live_page_history` (hugmesh-generator#1603). Pages a domain
+  admin writes straight into the database, with no repository, token, folder or ArgoCD: the
+  current revision per `(domain, slug)` plus every saved revision, restorable (a restore is a
+  new revision). Served with module-contributed pages by the public
+  `GET /api/federation/pages`, which filters every page by the visitor's audience on the
+  server; authored pages win a clash with a module's page, at most 12 per domain. Written by
+  ADMIN/SUPERADMIN under `/api/federation/pages/authored/**`.
 
 ### A note on the JSON columns (honest constraint — corrected)
 

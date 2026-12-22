@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+        043 - live_page + live_page_history (hugmesh-generator#1603): pages a domain admin writes
+        straight into the database, with no repository, token, folder or ArgoCD. One row per
+        (domain, slug) holding the current revision; every save also lands in the history so any
+        revision can be restored. Additive.
+    -->
+    <changeSet id="043-live-page" author="hugmesh">
+        <createTable tableName="live_page">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="domain" type="varchar(255)"><constraints nullable="false"/></column>
+            <column name="slug" type="varchar(40)"><constraints nullable="false"/></column>
+            <column name="title" type="varchar(60)"><constraints nullable="false"/></column>
+            <column name="audience" type="varchar(12)"><constraints nullable="false"/></column>
+            <column name="html" type="text"><constraints nullable="false"/></column>
+            <column name="version" type="int"><constraints nullable="false"/></column>
+            <column name="updated_by" type="varchar(255)"/>
+            <column name="updated_at" type="timestamptz" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="live_page" columnNames="domain, slug"
+                             constraintName="uq_live_page_domain_slug"/>
+        <createTable tableName="live_page_history">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="domain" type="varchar(255)"><constraints nullable="false"/></column>
+            <column name="slug" type="varchar(40)"><constraints nullable="false"/></column>
+            <column name="version" type="int"><constraints nullable="false"/></column>
+            <column name="title" type="varchar(60)"><constraints nullable="false"/></column>
+            <column name="audience" type="varchar(12)"><constraints nullable="false"/></column>
+            <column name="html" type="text"><constraints nullable="false"/></column>
+            <column name="updated_by" type="varchar(255)"/>
+            <column name="updated_at" type="timestamptz" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="live_page_history" columnNames="domain, slug, version"
+                             constraintName="uq_live_page_history_version"/>
+    </changeSet>
+</databaseChangeLog>

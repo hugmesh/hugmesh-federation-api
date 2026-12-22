@@ -2,11 +2,14 @@ package net.hugmesh.federation.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.hugmesh.commons.security.DomainRegistry;
 import net.hugmesh.commons.security.PrincipalDomain;
+import net.hugmesh.federation.model.AuthoredPage;
+import net.hugmesh.federation.model.AuthoredPageRevision;
 import net.hugmesh.federation.service.LivePagesService;
 import net.hugmesh.federation.service.LivePagesService.LivePages;
 import org.springframework.security.core.Authentication;
@@ -15,6 +18,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -44,6 +48,10 @@ public class LivePagesController {
     public record SourceRequest(String prefer) {
     }
 
+    /** Body of an authored page. */
+    public record AuthoredRequest(String title, String audience, String html) {
+    }
+
     @Operation(summary = "The live pages this visitor may see, and the domain's static-or-live choices",
             operationId = "livePagesList")
     @GetMapping
@@ -64,6 +72,40 @@ public class LivePagesController {
     @DeleteMapping("/source/{slug}")
     public Mono<Void> reset(@AuthenticationPrincipal Jwt jwt, @PathVariable String slug) {
         return pages.reset(domainOf(jwt), slug);
+    }
+
+    @Operation(summary = "Every page this domain's admins wrote directly (any audience)", operationId = "livePagesAuthoredList")
+    @GetMapping("/authored")
+    public Mono<List<AuthoredPage>> authored(@AuthenticationPrincipal Jwt jwt) {
+        return pages.authoredPages(domainOf(jwt)).collectList();
+    }
+
+    @Operation(summary = "Write (create or replace) a live page for this domain", operationId = "livePagesAuthoredSave")
+    @PutMapping("/authored/{slug}")
+    public Mono<AuthoredPage> save(@AuthenticationPrincipal Jwt jwt, @PathVariable String slug,
+                                   @RequestBody AuthoredRequest body) {
+        return pages.save(domainOf(jwt), slug, body == null ? null : body.title(),
+                body == null ? null : body.audience(), body == null ? null : body.html(),
+                jwt == null ? null : jwt.getSubject());
+    }
+
+    @Operation(summary = "Delete a live page this domain wrote", operationId = "livePagesAuthoredDelete")
+    @DeleteMapping("/authored/{slug}")
+    public Mono<Void> deleteAuthored(@AuthenticationPrincipal Jwt jwt, @PathVariable String slug) {
+        return pages.removeAuthored(domainOf(jwt), slug);
+    }
+
+    @Operation(summary = "Saved revisions of a live page, newest first", operationId = "livePagesAuthoredHistory")
+    @GetMapping("/authored/{slug}/history")
+    public Mono<List<AuthoredPageRevision>> history(@AuthenticationPrincipal Jwt jwt, @PathVariable String slug) {
+        return pages.history(domainOf(jwt), slug).collectList();
+    }
+
+    @Operation(summary = "Restore an old revision as a new one", operationId = "livePagesAuthoredRollback")
+    @PostMapping("/authored/{slug}/rollback/{version}")
+    public Mono<AuthoredPage> rollback(@AuthenticationPrincipal Jwt jwt, @PathVariable String slug,
+                                       @PathVariable int version) {
+        return pages.rollback(domainOf(jwt), slug, version, jwt == null ? null : jwt.getSubject());
     }
 
     private String domainOf(Jwt jwt) {

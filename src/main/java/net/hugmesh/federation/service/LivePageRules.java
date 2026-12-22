@@ -63,6 +63,21 @@ public final class LivePageRules {
         return null;
     }
 
+    /** A page a domain admin writes directly: same limits, any address, html only. Null when fine. */
+    public static String authoredProblem(String slug, String title, String audience, String html) {
+        com.fasterxml.jackson.databind.node.ObjectNode n = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+        n.put("slug", slug == null ? "" : slug);
+        n.put("title", title == null ? "" : title);
+        if (audience != null) {
+            n.put("audience", audience);
+        }
+        if (html == null) {
+            return "page '" + slug + "' needs html";
+        }
+        n.put("html", html);
+        return pageProblem(n, null);
+    }
+
     private static String pageProblem(JsonNode p, String moduleSlug) {
         if (p == null || !p.isObject()) {
             return "each page must be an object";
@@ -71,7 +86,7 @@ public final class LivePageRules {
         if (slug == null || !SLUG.matcher(slug).matches()) {
             return "the page address '" + slug + "' must be lower-case letters, digits and hyphens (1-40)";
         }
-        if (!ownedBy(moduleSlug, slug)) {
+        if (moduleSlug != null && !ownedBy(moduleSlug, slug)) {
             return "the page address '" + slug + "' must be '" + moduleSlug + "' or start with '" + moduleSlug + "-'";
         }
         String title = text(p, "title");
