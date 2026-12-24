@@ -15,7 +15,7 @@
       is only ever read back whole, so text keeps the stored JSON string byte for byte.
       H2 already has clob, so this changeset is Postgres-only.
     -->
-    <changeSet id="046-1-user-modules-manifest-text" author="federation" dbms="postgresql">
+    <changeSet id="047-1-user-modules-manifest-text" author="federation" dbms="postgresql">
         <sql>
             ALTER TABLE user_modules ALTER COLUMN manifest_json TYPE text USING manifest_json::text
         </sql>
