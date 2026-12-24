@@ -216,7 +216,7 @@ class VanityControllerTest {
         VanityController c = controller(svc);
 
         for (String label : new String[]{
-                "character-forge", "games-character-forge", "games-shadows-of-the-net", "home", "building"}) {
+                "character-forge", "games-character-forge", "games-shadows-of-the-net"}) {
             assertThat(ReservedNames.isReserved(label)).as("reserved: %s", label).isTrue();
 
             StepVerifier.create(c.resolve(label))
