@@ -59,7 +59,7 @@ public final class ValidationPatterns {
     /** federation_modules.circuit_state */
     public static final String CIRCUIT_STATE = "^(closed|open|half)$";
     /** moderation_requests.kind */
-    public static final String MODERATION_KIND = "^(instance-block|user-removal)$";
+    public static final String MODERATION_KIND = "^(instance-block|instance-unblock|user-removal)$";
     /** moderation_requests.status */
     public static final String MODERATION_STATUS = "^(recommended|referred|approved|denied)$";
     /** federation_override.scope */

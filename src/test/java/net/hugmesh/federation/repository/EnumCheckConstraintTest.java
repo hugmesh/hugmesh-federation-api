@@ -113,6 +113,14 @@ class EnumCheckConstraintTest {
                 .verifyComplete();
     }
 
+    /** 045 (hugmesh-generator#564): an un-block goes through the same trail as a block. */
+    @Test
+    void moderationRequests_instanceUnblockKind_isAccepted() {
+        StepVerifier.create(insertModeration("instance-unblock", "approved"))
+                .expectNextMatches(n -> n == 1L)
+                .verifyComplete();
+    }
+
     private reactor.core.publisher.Mono<Long> insertModeration(String kind, String status) {
         return db.sql("INSERT INTO moderation_requests (requester, kind, target, status) "
                         + "VALUES ('mod1', :kind, 'evil.example', :status)")

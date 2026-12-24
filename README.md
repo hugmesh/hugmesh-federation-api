@@ -278,8 +278,9 @@ privileged surface in every brand.
 | `/bundles/{hash}/files/{*path}` | GET | authenticated | **FETCH a bundle file by content-hash** — the remote-fragment SYNC read. |
 | `/moderation` | GET/POST | ROLE_MOD / ADMIN | Recommend / list moderation requests, domain-scoped. |
 | `/moderation/recommend-instance-block` | POST | ROLE_MATRIX / MASTODON | **Self-service** instance-block filing — the USER→MOD→ADMIN chain's first hop for a plain platform participant (not mod/admin). `kind` is hardcoded server-side to `instance-block`; grants no list/refer/decide capability. |
+| `/moderation/instance-blocks` | GET | ROLE_SERVICE / ADMIN | **Internal** read for the tuwunel apply job (hugmesh-generator#564): the servers whose block is in force. Per server the latest approved `instance-block` or `instance-unblock` decides; every brand counts (one homeserver). |
 | `/moderation/{id}/refer` | POST | ROLE_MOD / ADMIN | Refer a request up to admins. |
-| `/moderation/{id}/decide` | POST | ROLE_ADMIN | Approve / deny. An approved `user-removal` auto-applies as an active `scope=user` override (see *Account-states profile-ban*); an approved `instance-block` stays decision-only. |
+| `/moderation/{id}/decide` | POST | ROLE_ADMIN | Approve / deny. An approved `user-removal` auto-applies as an active `scope=user` override (see *Account-states profile-ban*); an approved `instance-block` or `instance-unblock` stays decision-only here; the tuwunel apply job reads it through `/moderation/instance-blocks`. |
 | `/overrides` | GET/POST | ROLE_ADMIN | Kill-switch: list / apply (`circuit-break` \| `unpublish` \| `remove`), domain-scoped. |
 | `/overrides/{slug}/rearm` | POST | ROLE_ADMIN | Recover a circuit-broken module (per-slug). |
 | `/overrides/clear` | POST | ROLE_ADMIN | Rearm an active scope override (`{scope,target}`; stamps `cleared_at`). |
@@ -769,6 +770,9 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
   `'default'`, so on a cut-over cluster it must stamp the brand itself; and a SUPERADMIN
   write still stamps `'default'` (`ModuleRegistryService`), which a brand principal does
   not read. See the changelog header.
+- **`045`**: `moderation_requests.kind` gains `instance-unblock` (hugmesh-generator#564):
+  lifting a Matrix server block goes through the same request and decide steps as the
+  block. The kind CHECK stays closed.
 
 ### A note on the JSON columns (honest constraint — corrected)
 
@@ -815,7 +819,8 @@ parameter confirmed the write path.
   / ADMIN** (internal oracle); modules + overrides = **ROLE_ADMIN**; moderation =
   **ROLE_MOD / ADMIN** (decide narrowed to ADMIN; the self-service
   `recommend-instance-block` sub-path is instead **ROLE_MATRIX / MASTODON only**,
-  declared before the mod-only catch-all); findings = **authenticated** to file
+  declared before the mod-only catch-all, and so is the internal
+  `instance-blocks` read, **ROLE_SERVICE / ADMIN**); findings = **authenticated** to file
   (about the caller's own content), **ROLE_MOD / ADMIN** to list/resolve,
   **ROLE_SERVICE / ADMIN** for the internal `resolved` reconcile read; manifest +
   bundles = **authenticated** (bundle owner = JWT subject, enforced in the

@@ -75,7 +75,9 @@ import net.hugmesh.commons.security.Roles;
  *       admits them here) — a plain platform participant FILING a recommendation,
  *       never list/refer/decide. Declared BEFORE the mod-only catch-all so the more
  *       specific rule wins (mirrors the {@code POST /findings} vs. {@code /findings/**}
- *       ordering below);</li>
+ *       ordering below). {@code GET .../moderation/instance-blocks} is the INTERNAL read
+ *       of the tuwunel apply job (hugmesh-generator#564): ROLE_SERVICE/ADMIN/SUPERADMIN,
+ *       also declared before the catch-all;</li>
  *   <li>findings file ({@code POST /api/federation/findings}) = authenticated (a BFF
  *       files about the JWT subject's OWN content); findings reconcile read
  *       ({@code GET /api/federation/findings/resolved}) = ROLE_SERVICE/ADMIN/SUPERADMIN
@@ -254,6 +256,11 @@ public class SecurityConfig {
                 stepUp(AuthorityReactiveAuthorizationManager.hasAnyRole("MOD", "ADMIN", "SUPERADMIN")));
         // Moderation = mod or admin (decide is narrowed to admin by @PreAuthorize).
         // SUPERADMIN added as the cross-domain infra role.
+        // INTERNAL read for the tuwunel instance-block apply job (hugmesh-generator#564): its
+        // machine account holds ROLE_SERVICE, not MOD, so this is declared BEFORE the mod-only
+        // catch-all (the same convention as GET /findings/resolved below).
+        ex.pathMatchers(HttpMethod.GET, "/api/federation/moderation/instance-blocks")
+                .hasAnyRole("SERVICE", "ADMIN", "SUPERADMIN");
         ex.pathMatchers("/api/federation/moderation/**").hasAnyRole("MOD", "ADMIN", "SUPERADMIN");
         // System findings (automated edge-AI moderation): any authenticated caller (a BFF
         // on a user's session) FILES a finding about their OWN content — POST to the bare

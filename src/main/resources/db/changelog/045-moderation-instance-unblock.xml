@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+      045 - A MODERATION REQUEST CAN ASK TO LIFT AN INSTANCE BLOCK (hugmesh-generator#564).
+
+      Operator decision 2026-12-22: un-blocking a Matrix server is in scope for the same
+      apply job, and it goes through the same moderation request and decide steps as a
+      block. So moderation_requests.kind gains 'instance-unblock' beside 'instance-block'
+      and 'user-removal'. The CHECK from 018-3 is replaced, not loosened: the vocabulary is
+      still closed (ModerationService.isKind, ValidationPatterns.MODERATION_KIND).
+    -->
+    <changeSet id="045-1-moderation-requests-kind-instance-unblock" author="federation">
+        <sql>
+            ALTER TABLE moderation_requests DROP CONSTRAINT ck_mod_requests_kind
+        </sql>
+        <sql>
+            ALTER TABLE moderation_requests
+                ADD CONSTRAINT ck_mod_requests_kind
+                CHECK (kind IN ('instance-block', 'instance-unblock', 'user-removal'))
+        </sql>
+        <rollback>
+            ALTER TABLE moderation_requests DROP CONSTRAINT ck_mod_requests_kind;
+            ALTER TABLE moderation_requests
+                ADD CONSTRAINT ck_mod_requests_kind
+                CHECK (kind IN ('instance-block', 'user-removal'))
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
