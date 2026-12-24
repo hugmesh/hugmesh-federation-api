@@ -779,6 +779,10 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
   `mountAt /building`, `requiresRole 'home'`, `enabled=false`). `visibility='public'`,
   because an internal row reaches admins only and its users hold `ROLE_HOME`. It takes the
   domain the `forum` row has, so it also lands right on a cut-over cluster.
+- **`048`**: registers the superadmin Service Catalog console
+  (`superadmin-service-catalog`, `remote-shell`, internal, `ROLE_SUPERADMIN`, mounted at
+  `/superadmin/service-catalog`) **disabled**: the console is opt-in per mesh
+  (hugmesh-generator#1658), and the generator's switch turns the row on.
 
 ### A note on the JSON columns (honest constraint — corrected)
 

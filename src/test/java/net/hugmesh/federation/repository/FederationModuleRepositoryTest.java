@@ -88,8 +88,8 @@ class FederationModuleRepositoryTest {
                 .filter(u -> u != null && BRANDED_REMOTE_ENTRY.matcher(u).matches())
                 .toList();
         // forum, mastodon, matrix, games, wiki, mod, apidocs, user, owncast, tube,
-        // character-forge, character-studio, home.
-        assertThat(branded).hasSize(13);
+        // character-forge, character-studio, home, superadmin-service-catalog.
+        assertThat(branded).hasSize(14);
         assertThat(branded).allSatisfy(u -> assertThat(u).startsWith("http://hugmesh-"));
     }
 
