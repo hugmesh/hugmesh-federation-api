@@ -189,4 +189,6 @@
     <!-- 044: multi-brand cut-over re-stamp (hugmesh-generator#344). Inert until exactly one
          brand is configured; see its header. -->
     <include file="db/changelog/044-restamp-default-domain.xml"/>
+    <!-- 045: kind 'instance-unblock' (hugmesh-generator#564, un-block through the same trail). -->
+    <include file="db/changelog/045-moderation-instance-unblock.xml"/>
 </databaseChangeLog>

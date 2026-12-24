@@ -189,4 +189,59 @@ class ModerationServiceTest {
                 .expectErrorMessage("store down")
                 .verify();
     }
+
+    // ── instance blocks in force (hugmesh-generator#564) ──
+
+    private static ModerationRequest decided(long id, String kind, String target, String domain, long epochSecond) {
+        ModerationRequest r = request(id, kind, target, domain);
+        r.setStatus("approved");
+        r.setTs(java.time.Instant.ofEpochSecond(epochSecond));
+        return r;
+    }
+
+    @Test
+    void instanceBlocksInForce_latestApprovedDecisionPerServerWins_sortedAndNormalised() {
+        when(requests.findByStatusAndKindInOrderByTsAsc(org.mockito.ArgumentMatchers.eq("approved"),
+                org.mockito.ArgumentMatchers.anyCollection())).thenReturn(Flux.just(
+                decided(1L, "instance-block", "Evil.Example.", "brandx", 100),    // blocked ...
+                decided(2L, "instance-block", "zeta.example", "brandy", 110),
+                decided(3L, "instance-unblock", "evil.example", "brandy", 120),   // ... then lifted
+                decided(4L, "instance-unblock", "alpha.example", "brandx", 130),  // lifted ...
+                decided(5L, "instance-block", "alpha.example", "brandx", 140),    // ... then blocked again
+                decided(6L, "instance-block", "  ", "brandx", 150)));              // no server: skipped
+
+        StepVerifier.create(service().instanceBlocksInForce())
+                .assertNext(b -> {
+                    assertThat(b.server()).isEqualTo("alpha.example");
+                    assertThat(b.requestId()).isEqualTo(5L);
+                    assertThat(b.domain()).isEqualTo("brandx");
+                })
+                .assertNext(b -> {
+                    assertThat(b.server()).isEqualTo("zeta.example");
+                    assertThat(b.requestId()).isEqualTo(2L);
+                    assertThat(b.domain()).isEqualTo("brandy");
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void instanceBlocksInForce_sameInstant_higherIdIsLater() {
+        when(requests.findByStatusAndKindInOrderByTsAsc(org.mockito.ArgumentMatchers.eq("approved"),
+                org.mockito.ArgumentMatchers.anyCollection())).thenReturn(Flux.just(
+                decided(9L, "instance-unblock", "evil.example", "brandx", 100),
+                decided(8L, "instance-block", "evil.example", "brandx", 100)));
+
+        StepVerifier.create(service().instanceBlocksInForce()).verifyComplete();
+    }
+
+    @Test
+    void submit_acceptsInstanceUnblock() {
+        when(requests.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        StepVerifier.create(service().submit("mod-1", "instance-unblock", "evil.example", "lifted", BRANDX))
+                .assertNext(r -> {
+                    assertThat(r.getKind()).isEqualTo("instance-unblock");
+                    assertThat(r.getStatus()).isEqualTo("recommended");
+                })
+                .verifyComplete();
+    }
 }

@@ -3,6 +3,7 @@ package net.hugmesh.federation.repository;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import java.util.Collection;
 import net.hugmesh.federation.model.ModerationRequest;
 
 /**
@@ -31,4 +32,12 @@ public interface ModerationRequestRepository extends ReactiveCrudRepository<Mode
      * this and uses the inherited {@code findById(Long)}.
      */
     Mono<ModerationRequest> findByIdAndDomain(Long id, String domain);
+
+    /**
+     * Every row of one status whose kind is in {@code kinds}, oldest first, across all
+     * domains: the read behind {@code ModerationService#instanceBlocksInForce}, which
+     * keeps only the latest approved block or un-block per server
+     * (hugmesh-generator#564).
+     */
+    Flux<ModerationRequest> findByStatusAndKindInOrderByTsAsc(String status, Collection<String> kinds);
 }

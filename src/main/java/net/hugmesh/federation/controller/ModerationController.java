@@ -118,7 +118,7 @@ public class ModerationController {
     public record SubmitRequest(
             @NotBlank(message = "kind is required")
             @Pattern(regexp = ValidationPatterns.MODERATION_KIND,
-                    message = "kind must be instance-block|user-removal") String kind,
+                    message = "kind must be instance-block|instance-unblock|user-removal") String kind,
             @NotBlank(message = "target is required")
             @Size(max = 1024, message = "target must be at most 1024 chars") String target,
             @Size(max = 1024, message = "reason must be at most 1024 chars") String reason) {}
@@ -213,7 +213,7 @@ public class ModerationController {
         @ApiResponse(responseCode = "200",
             description = "Moderation request created and returned with status=recommended."),
         @ApiResponse(responseCode = "400",
-            description = "kind is not instance-block|user-removal, or target / reason exceed "
+            description = "kind is not instance-block|instance-unblock|user-removal, or target / reason exceed "
                 + "their maximum length."),
         @ApiResponse(responseCode = "401",
             description = "Missing, expired, or invalid Casdoor JWT."),
@@ -292,6 +292,40 @@ public class ModerationController {
         // boundary (path rule + this @PreAuthorize).
         return moderation.submit(jwt.getSubject(), "instance-block", req.target(), req.reason(),
                 PrincipalDomain.resolve(jwt, domains));
+    }
+
+    // -------------------------------------------------------------------------
+    // Instance blocks in force — INTERNAL read for the tuwunel apply job
+    // -------------------------------------------------------------------------
+
+    @Operation(
+        summary = "INTERNAL: the remote servers whose Matrix instance block is in force.",
+        description = """
+            The read behind the tuwunel instance-block apply job (hugmesh-generator#564),
+            which writes the list into tuwunel's <code>forbidden_remote_server_names</code>
+            and restarts the homeserver. For each server the LATEST <code>approved</code>
+            request of kind <code>instance-block</code> or <code>instance-unblock</code>
+            decides; open and denied requests change nothing. The list spans every brand,
+            because one homeserver serves the mesh. Sorted by server name.
+
+            <h4>Caller-role access matrix</h4>
+            <table>
+              <tr><th>Caller role</th><th>Result</th></tr>
+              <tr><td>ROLE_SERVICE (the job's machine account) / ROLE_ADMIN /
+                  ROLE_SUPERADMIN</td><td>The list</td></tr>
+              <tr><td>ROLE_MOD, platform roles</td><td>403</td></tr>
+            </table>
+            """)
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "The servers to block, one entry each."),
+        @ApiResponse(responseCode = "401", description = "Missing, expired, or invalid Casdoor JWT."),
+        @ApiResponse(responseCode = "403",
+            description = "Caller does not hold ROLE_SERVICE, ROLE_ADMIN, or ROLE_SUPERADMIN.")
+    })
+    @GetMapping("/instance-blocks")
+    @PreAuthorize("hasAnyRole('SERVICE','ADMIN','SUPERADMIN')")
+    public Flux<ModerationService.BlockedServer> instanceBlocksInForce() {
+        return moderation.instanceBlocksInForce();
     }
 
     // -------------------------------------------------------------------------

@@ -9,6 +9,10 @@ import net.hugmesh.federation.repository.ModerationRequestRepository;
 import net.hugmesh.commons.security.PrincipalDomain;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -164,7 +168,8 @@ public class ModerationService {
      *                  {@code POST /recommend-instance-block}), recorded as the
      *                  originator of the request
      * @param kind      the requested action vocabulary; must be
-     *                  {@code instance-block} or {@code user-removal}
+     *                  {@code instance-block}, {@code instance-unblock} or
+     *                  {@code user-removal}
      * @param target    the instance hostname (for {@code instance-block}) or the
      *                  federated user identifier (for {@code user-removal})
      * @param reason    a human-readable justification; may be {@code null}
@@ -182,7 +187,7 @@ public class ModerationService {
                                           PrincipalDomain scope) {
         if (!isKind(kind)) {
             return Mono.error(new ResponseStatusException(BAD_REQUEST,
-                    "kind must be instance-block | user-removal"));
+                    "kind must be instance-block | instance-unblock | user-removal"));
         }
         ModerationRequest r = new ModerationRequest();
         r.setRequester(requester);
@@ -323,6 +328,82 @@ public class ModerationService {
         return effect.thenReturn(saved);
     }
 
+    // ----- Instance blocks in force (the tuwunel apply job's read) -----
+
+    /**
+     * One remote server whose block is in force: the latest {@code approved} decision
+     * for it is an {@code instance-block}.
+     *
+     * @param server    the remote server name, lower-cased without a trailing dot
+     * @param requestId the approved {@code instance-block} request that put it in force
+     * @param domain    that request's brand
+     * @param decidedAt when that request was decided
+     */
+    public record BlockedServer(String server, Long requestId, String domain, Instant decidedAt) {}
+
+    /**
+     * The remote servers whose instance block is in force, for the job that writes them
+     * into tuwunel's {@code forbidden_remote_server_names} (hugmesh-generator#564,
+     * operator choice 2026-12-23: the job edits the live setting and restarts tuwunel).
+     *
+     * <p>For each server (compared lower-cased, trailing dot removed) the LATEST
+     * {@code approved} request of kind {@code instance-block} or {@code instance-unblock}
+     * decides: a block puts it in the list, an un-block takes it out (decision
+     * 2026-12-22: un-block goes through the same request and decide steps). Requests
+     * still open, or {@code denied}, change nothing. The list spans every brand, because
+     * one homeserver serves the mesh: its {@code forbidden_remote_server_names} has no
+     * per-brand form, so a block any brand's admin approved is in force for all of them,
+     * and so is a later approved un-block. Sorted by server name.
+     *
+     * @return the servers to block, one entry each
+     */
+    public Flux<BlockedServer> instanceBlocksInForce() {
+        return repo.findByStatusAndKindInOrderByTsAsc("approved", INSTANCE_DECISION_KINDS)
+                .collectList()
+                .flatMapMany(rows -> Flux.fromIterable(latestPerServer(rows).entrySet()))
+                .filter(e -> "instance-block".equals(e.getValue().getKind()))
+                .map(e -> new BlockedServer(e.getKey(), e.getValue().getId(),
+                        e.getValue().getDomain(), e.getValue().getTs()));
+    }
+
+    /** The latest decided row per server (sorted by server name); rows with no server are skipped. */
+    private static Map<String, ModerationRequest> latestPerServer(List<ModerationRequest> rows) {
+        Map<String, ModerationRequest> latest = new TreeMap<>();
+        for (ModerationRequest r : rows) {
+            String host = normaliseHost(r.getTarget());
+            if (host.isEmpty()) {
+                continue;
+            }
+            ModerationRequest seen = latest.get(host);
+            if (seen == null || later(r, seen)) {
+                latest.put(host, r);
+            }
+        }
+        return latest;
+    }
+
+    /** The two kinds whose approved rows decide whether a server is blocked. */
+    static final List<String> INSTANCE_DECISION_KINDS = List.of("instance-block", "instance-unblock");
+
+    /** Whether {@code a} was decided after {@code b} ({@code ts}, then id, breaks the tie). */
+    private static boolean later(ModerationRequest a, ModerationRequest b) {
+        Instant ta = a.getTs() == null ? Instant.EPOCH : a.getTs();
+        Instant tb = b.getTs() == null ? Instant.EPOCH : b.getTs();
+        int c = ta.compareTo(tb);
+        if (c != 0) {
+            return c > 0;
+        }
+        long ia = a.getId() == null ? 0L : a.getId();
+        long ib = b.getId() == null ? 0L : b.getId();
+        return ia > ib;
+    }
+
+    /** Lower-case, trimmed, with one trailing dot removed: the form a server name is compared in. */
+    static String normaliseHost(String target) {
+        String h = target == null ? "" : target.trim().toLowerCase(Locale.ROOT);
+        return h.endsWith(".") ? h.substring(0, h.length() - 1) : h;
+    }
+
     // ----- Helpers -----
 
     /**
@@ -364,12 +445,12 @@ public class ModerationService {
 
     /**
      * Returns {@code true} iff {@code k} is a recognised {@code kind} vocabulary
-     * value: {@code instance-block} or {@code user-removal}.
+     * value: {@code instance-block}, {@code instance-unblock} or {@code user-removal}.
      *
      * @param k the kind string to validate
-     * @return {@code true} for the two recognised kinds; {@code false} otherwise
+     * @return {@code true} for the three recognised kinds; {@code false} otherwise
      */
     private static boolean isKind(String k) {
-        return "instance-block".equals(k) || "user-removal".equals(k);
+        return "instance-block".equals(k) || "instance-unblock".equals(k) || "user-removal".equals(k);
     }
 }
