@@ -360,23 +360,26 @@ public class ModerationService {
     public Flux<BlockedServer> instanceBlocksInForce() {
         return repo.findByStatusAndKindInOrderByTsAsc("approved", INSTANCE_DECISION_KINDS)
                 .collectList()
-                .flatMapMany(rows -> {
-                    Map<String, ModerationRequest> latest = new TreeMap<>();
-                    for (ModerationRequest r : rows) {
-                        String host = normaliseHost(r.getTarget());
-                        if (host.isEmpty()) {
-                            continue;
-                        }
-                        ModerationRequest seen = latest.get(host);
-                        if (seen == null || later(r, seen)) {
-                            latest.put(host, r);
-                        }
-                    }
-                    return Flux.fromIterable(latest.entrySet())
-                            .filter(e -> "instance-block".equals(e.getValue().getKind()))
-                            .map(e -> new BlockedServer(e.getKey(), e.getValue().getId(),
-                                    e.getValue().getDomain(), e.getValue().getTs()));
-                });
+                .flatMapMany(rows -> Flux.fromIterable(latestPerServer(rows).entrySet()))
+                .filter(e -> "instance-block".equals(e.getValue().getKind()))
+                .map(e -> new BlockedServer(e.getKey(), e.getValue().getId(),
+                        e.getValue().getDomain(), e.getValue().getTs()));
+    }
+
+    /** The latest decided row per server (sorted by server name); rows with no server are skipped. */
+    private static Map<String, ModerationRequest> latestPerServer(List<ModerationRequest> rows) {
+        Map<String, ModerationRequest> latest = new TreeMap<>();
+        for (ModerationRequest r : rows) {
+            String host = normaliseHost(r.getTarget());
+            if (host.isEmpty()) {
+                continue;
+            }
+            ModerationRequest seen = latest.get(host);
+            if (seen == null || later(r, seen)) {
+                latest.put(host, r);
+            }
+        }
+        return latest;
     }
 
     /** The two kinds whose approved rows decide whether a server is blocked. */
