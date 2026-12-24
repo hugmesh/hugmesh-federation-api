@@ -13,7 +13,7 @@
         Its registration was specced in the generator
         (specs/cluster/manifests/federation-api/register-superadmin-service-catalog.descriptor.yaml)
         with this changeset forward-referenced; the number it named (042) was taken by
-        042-live-page-source before it was written, so it lands here as 046.
+        042-live-page-source before it was written, so it lands here as 048.
 
           • slug          = 'superadmin-service-catalog'
           • kind          = 'remote-shell'   (Angular native-federation REMOTE).
@@ -31,7 +31,7 @@
         is a no-op.
     -->
 
-    <changeSet id="046-1-register-superadmin-service-catalog-module" author="federation">
+    <changeSet id="048-1-register-superadmin-service-catalog-module" author="federation">
         <preConditions onFail="MARK_RAN">
             <sqlCheck expectedResult="0">
                 SELECT COUNT(*) FROM federation_modules WHERE slug = 'superadmin-service-catalog'

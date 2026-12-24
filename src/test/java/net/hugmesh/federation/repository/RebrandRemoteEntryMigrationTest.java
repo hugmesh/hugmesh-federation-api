@@ -89,7 +89,7 @@ class RebrandRemoteEntryMigrationTest {
         assertThat(types).allSatisfy((id, type) -> assertThat(type).as(id).isEqualTo("MARK_RAN"));
 
         // The eleven rows 039/041 cover, plus character-studio (040) and the superadmin
-        // service catalog (046), both seeded after the rebrand and never covered by an UPDATE.
+        // service catalog (048), both seeded after the rebrand and never covered by an UPDATE.
         List<String> rebranded = jdbc.queryForList(
                 "SELECT remote_entry_url FROM federation_modules WHERE remote_entry_url LIKE ?",
                 String.class, HUGMESH_PREFIX + "%");

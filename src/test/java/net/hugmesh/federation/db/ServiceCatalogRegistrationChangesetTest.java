@@ -19,7 +19,7 @@ import net.hugmesh.commons.testsupport.PostgresTestSupport;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code 046-register-superadmin-service-catalog-module.xml}: the superadmin Service Catalog
+ * {@code 048-register-superadmin-service-catalog-module.xml}: the superadmin Service Catalog
  * console is registered as an internal remote-shell, DISABLED (opt-in per mesh), with the
  * SUPERADMIN role and the /superadmin/service-catalog mount; re-running changes nothing, and
  * an operator-inserted row is left alone (hugmesh-generator#1658).
