@@ -773,6 +773,12 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
 - **`045`**: `moderation_requests.kind` gains `instance-unblock` (hugmesh-generator#564):
   lifting a Matrix server block goes through the same request and decide steps as the
   block. The kind CHECK stays closed.
+- **`047`**: `user_modules.manifest_json` becomes `text` on Postgres. The entity is a String with
+  no JSONB codec, so the jsonb column rejected every card publish insert. H2 already has clob.
+- **`046`**: registers the **Home and building** optional-service module (`slug='home'`,
+  `mountAt /building`, `requiresRole 'home'`, `enabled=false`). `visibility='public'`,
+  because an internal row reaches admins only and its users hold `ROLE_HOME`. It takes the
+  domain the `forum` row has, so it also lands right on a cut-over cluster.
 - **`048`**: registers the superadmin Service Catalog console
   (`superadmin-service-catalog`, `remote-shell`, internal, `ROLE_SUPERADMIN`, mounted at
   `/superadmin/service-catalog`) **disabled**: the console is opt-in per mesh

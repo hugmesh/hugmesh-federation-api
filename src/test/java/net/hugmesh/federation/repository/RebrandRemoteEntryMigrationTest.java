@@ -88,23 +88,23 @@ class RebrandRemoteEntryMigrationTest {
         assertThat(types).hasSize(11);
         assertThat(types).allSatisfy((id, type) -> assertThat(type).as(id).isEqualTo("MARK_RAN"));
 
-        // The eleven rows 039/041 cover, plus character-studio (040) and the superadmin
-        // service catalog (048), both seeded after the rebrand and never covered by an UPDATE.
+        // The eleven rows 039/041 cover, plus character-studio (040), home (046) and the superadmin
+        // service catalog (048), all seeded after the rebrand and never covered by an UPDATE.
         List<String> rebranded = jdbc.queryForList(
                 "SELECT remote_entry_url FROM federation_modules WHERE remote_entry_url LIKE ?",
                 String.class, HUGMESH_PREFIX + "%");
-        assertThat(rebranded).hasSize(13);
+        assertThat(rebranded).hasSize(14);
     }
 
     @Test
     void databaseSeededBeforeTheRebrand_isRepointed_butAnOverrideIsKept() throws Exception {
         // Put every row 039/041 cover back into its pre-rebrand shape, except mastodon,
         // which an operator has overridden to a host of a different shape.
-        // (character-studio and superadmin-service-catalog were seeded after the rebrand and
+        // (character-studio, home and superadmin-service-catalog were seeded after the rebrand and
         // have no UPDATE.)
         int legacy = jdbc.update("UPDATE federation_modules SET remote_entry_url = "
                 + "REPLACE(remote_entry_url, ?, ?) WHERE remote_entry_url LIKE ? "
-                + "AND slug NOT IN ('mastodon', 'character-studio', 'superadmin-service-catalog')",
+                + "AND slug NOT IN ('mastodon', 'character-studio', 'home', 'superadmin-service-catalog')",
                 HUGMESH_PREFIX, LEGACY_PREFIX, HUGMESH_PREFIX + "%");
         assertThat(legacy).isEqualTo(10);
         String override = "http://custom-mastodon-ui:8080/remoteEntry.json";
