@@ -88,22 +88,22 @@ class RebrandRemoteEntryMigrationTest {
         assertThat(types).hasSize(11);
         assertThat(types).allSatisfy((id, type) -> assertThat(type).as(id).isEqualTo("MARK_RAN"));
 
-        // The eleven rows 039/041 cover, plus character-studio (040, seeded after the
-        // rebrand and never covered by an UPDATE).
+        // The eleven rows 039/041 cover, plus character-studio (040) and home (046),
+        // seeded after the rebrand and never covered by an UPDATE.
         List<String> rebranded = jdbc.queryForList(
                 "SELECT remote_entry_url FROM federation_modules WHERE remote_entry_url LIKE ?",
                 String.class, HUGMESH_PREFIX + "%");
-        assertThat(rebranded).hasSize(12);
+        assertThat(rebranded).hasSize(13);
     }
 
     @Test
     void databaseSeededBeforeTheRebrand_isRepointed_butAnOverrideIsKept() throws Exception {
         // Put every row 039/041 cover back into its pre-rebrand shape, except mastodon,
         // which an operator has overridden to a host of a different shape.
-        // (character-studio was seeded after the rebrand and has no UPDATE.)
+        // (character-studio and home were seeded after the rebrand and have no UPDATE.)
         int legacy = jdbc.update("UPDATE federation_modules SET remote_entry_url = "
                 + "REPLACE(remote_entry_url, ?, ?) WHERE remote_entry_url LIKE ? "
-                + "AND slug NOT IN ('mastodon', 'character-studio')",
+                + "AND slug NOT IN ('mastodon', 'character-studio', 'home')",
                 HUGMESH_PREFIX, LEGACY_PREFIX, HUGMESH_PREFIX + "%");
         assertThat(legacy).isEqualTo(10);
         String override = "http://custom-mastodon-ui:8080/remoteEntry.json";
