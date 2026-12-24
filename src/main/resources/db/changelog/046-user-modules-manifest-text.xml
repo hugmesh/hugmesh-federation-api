@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.29.xsd">
+
+    <!--
+      046 - user_modules.manifest_json IS TEXT ON POSTGRES, AS THE ENTITY ALREADY ASSUMES.
+
+      UserModule.manifestJson is a String and the service has no R2DBC JSONB codec (see the
+      master changelog header). On Postgres the column was created as jsonb, so the INSERT
+      that publishing a card runs failed with "column manifest_json is of type jsonb but
+      expression is of type character varying" and every publish answered 500. The column
+      is only ever read back whole, so text keeps the stored JSON string byte for byte.
+      H2 already has clob, so this changeset is Postgres-only.
+    -->
+    <changeSet id="046-1-user-modules-manifest-text" author="federation" dbms="postgresql">
+        <sql>
+            ALTER TABLE user_modules ALTER COLUMN manifest_json TYPE text USING manifest_json::text
+        </sql>
+        <rollback>
+            ALTER TABLE user_modules ALTER COLUMN manifest_json TYPE jsonb USING manifest_json::jsonb
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
