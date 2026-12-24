@@ -783,6 +783,8 @@ every token mints `DOMAIN_default`, every pre-existing/seed row defaults to
   (`superadmin-service-catalog`, `remote-shell`, internal, `ROLE_SUPERADMIN`, mounted at
   `/superadmin/service-catalog`) **disabled**: the console is opt-in per mesh
   (hugmesh-generator#1658), and the generator's switch turns the row on.
+- **`049`**: `federation_modules.metadata` becomes `text` on Postgres, like `047` did for `user_modules`: the
+  entity is a String with no JSONB codec, so the jsonb column rejected admin module saves. H2 already has clob.
 
 ### A note on the JSON columns (honest constraint — corrected)
 
