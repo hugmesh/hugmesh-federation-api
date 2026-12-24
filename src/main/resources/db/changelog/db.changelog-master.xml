@@ -193,7 +193,4 @@
     <include file="db/changelog/045-moderation-instance-unblock.xml"/>
     <include file="db/changelog/046-register-home-module.xml"/>
     <include file="db/changelog/047-user-modules-manifest-text.xml"/>
-    <!-- 048: the superadmin Service Catalog console, seeded DISABLED (opt-in per mesh;
-         hugmesh-generator#1658). -->
-    <include file="db/changelog/048-register-superadmin-service-catalog-module.xml"/>
 </databaseChangeLog>
