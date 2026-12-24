@@ -196,4 +196,5 @@
     <!-- 048: the superadmin Service Catalog console, seeded DISABLED (opt-in per mesh;
          hugmesh-generator#1658). -->
     <include file="db/changelog/048-register-superadmin-service-catalog-module.xml"/>
+    <include file="db/changelog/049-federation-modules-metadata-text.xml"/>
 </databaseChangeLog>
