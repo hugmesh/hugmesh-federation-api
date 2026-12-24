@@ -9,6 +9,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -129,7 +131,8 @@ public class ModerationController {
      * {@link SubmitRequest} — because the kind is HARDCODED server-side to
      * {@code instance-block} in {@link #recommendInstanceBlock}, so a plain
      * platform-only caller can never use this narrower surface to file a
-     * {@code user-removal} request.
+     * {@code user-removal} request. {@code POST /instance-block} (a moderator's block)
+     * takes the same body.
      *
      * @param target the homeserver/instance domain being recommended for a block
      *               (max 1 024 chars)
@@ -292,6 +295,58 @@ public class ModerationController {
         // boundary (path rule + this @PreAuthorize).
         return moderation.submit(jwt.getSubject(), "instance-block", req.target(), req.reason(),
                 PrincipalDomain.resolve(jwt, domains));
+    }
+
+    // -------------------------------------------------------------------------
+    // Moderator instance block (mod-bff-api's Matrix block) — straight to admins
+    // -------------------------------------------------------------------------
+
+    @Operation(
+        summary = "A moderator's instance block: one open request per server, straight to admins.",
+        description = """
+            The transport for <code>hugmesh-mod-bff-api</code>'s
+            <code>POST /bff/mod/block</code> with <code>platform=matrix, scope=instance</code>
+            (the caller's own bearer, unmodified), which has no runtime verb to apply the
+            block itself (operator decision 50). Operator choice 2026-12-23
+            (hugmesh-federation-api#7): one request per server, none filed when one is
+            already open, and it lands in <code>referred</code>, ready for an admin
+            <code>decide</code>.
+
+            <ul>
+              <li>An open <code>instance-block</code> request for the same target in the
+                  caller's domain already <code>referred</code>: 200, returned unchanged.</li>
+              <li>One still <code>recommended</code> (a platform user's recommendation):
+                  200, now <code>referred</code> with the caller as <code>modReferrer</code>.</li>
+              <li>None: 201, a new row in <code>referred</code>.</li>
+            </ul>
+
+            <p>The target is compared and stored lower-cased with a trailing dot removed.
+            The domain is stamped from the authenticated JWT, never from the body.
+            """)
+    @ApiResponses({
+        @ApiResponse(responseCode = "201",
+            description = "A new request was filed, status=referred."),
+        @ApiResponse(responseCode = "200",
+            description = "An open request for this server already existed; it is returned, "
+                + "status=referred."),
+        @ApiResponse(responseCode = "400",
+            description = "Missing target, or target / reason exceed their maximum length."),
+        @ApiResponse(responseCode = "401",
+            description = "Missing, expired, or invalid Casdoor JWT."),
+        @ApiResponse(responseCode = "403",
+            description = "Caller does not hold ROLE_MOD, ROLE_ADMIN, or ROLE_SUPERADMIN."),
+        @ApiResponse(responseCode = "500",
+            description = "Postgres error while saving the request. Check server logs.")
+    })
+    @PostMapping("/instance-block")
+    @PreAuthorize("hasAnyRole('MOD','ADMIN','SUPERADMIN')")
+    public Mono<ResponseEntity<ModerationRequest>> fileInstanceBlock(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody RecommendInstanceBlockRequest req) {
+        return moderation.fileInstanceBlock(jwt.getSubject(), req.target(), req.reason(),
+                        PrincipalDomain.resolve(jwt, domains))
+                .map(f -> ResponseEntity.status(f.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                        .body(f.request()));
     }
 
     // -------------------------------------------------------------------------

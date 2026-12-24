@@ -75,7 +75,8 @@ import net.hugmesh.commons.security.Roles;
  *       admits them here) — a plain platform participant FILING a recommendation,
  *       never list/refer/decide. Declared BEFORE the mod-only catch-all so the more
  *       specific rule wins (mirrors the {@code POST /findings} vs. {@code /findings/**}
- *       ordering below);</li>
+ *       ordering below). A moderator's block ({@code POST .../moderation/instance-block},
+ *       hugmesh-federation-api#7) stays under the mod-only catch-all;</li>
  *   <li>findings file ({@code POST /api/federation/findings}) = authenticated (a BFF
  *       files about the JWT subject's OWN content); findings reconcile read
  *       ({@code GET /api/federation/findings/resolved}) = ROLE_SERVICE/ADMIN/SUPERADMIN

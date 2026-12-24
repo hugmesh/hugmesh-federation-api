@@ -9,6 +9,8 @@ import net.hugmesh.federation.repository.ModerationRequestRepository;
 import net.hugmesh.commons.security.PrincipalDomain;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
@@ -193,6 +195,85 @@ public class ModerationService {
         r.setDomain(domainForWrite(scope));
         r.setTs(Instant.now());
         return repo.save(r);
+    }
+
+    /** The statuses of a request that still waits on someone (not yet decided). */
+    static final List<String> OPEN_STATUSES = List.of("recommended", "referred");
+
+    /**
+     * What {@link #fileInstanceBlock} did: the request that now stands for the block,
+     * and whether this call created it ({@code false} when an open one already existed).
+     *
+     * @param request the open request for the target, {@code status = referred}
+     * @param created {@code true} when this call filed a new row
+     */
+    public record FiledInstanceBlock(ModerationRequest request, boolean created) {}
+
+    /**
+     * A moderator's instance block, filed straight into the admins' queue
+     * (hugmesh-federation-api#7, operator choice 2026-12-23: one request per domain,
+     * none filed when one is already open; it goes straight to admins to decide; the
+     * block reply names the request).
+     *
+     * <ul>
+     *   <li>An open {@code instance-block} request for the same target in the
+     *       caller's domain already {@code referred}: returned unchanged.</li>
+     *   <li>One still {@code recommended} (a platform user's recommendation): referred
+     *       now, with the caller as {@code mod_referrer}, so the user's request and the
+     *       moderator's block become one item for the admins.</li>
+     *   <li>None: a new row, {@code status = referred}, with the caller as both
+     *       {@code requester} and {@code mod_referrer} — a moderator's own block has no
+     *       user-recommendation step to wait on.</li>
+     * </ul>
+     *
+     * <p>The target is compared and stored lower-cased with any trailing dot removed,
+     * the form mod-bff-api sends for a Matrix server name. Two concurrent first calls
+     * for one target can each file a row (no unique index: platform users may already
+     * hold several {@code recommended} rows for one domain); the admins then decide
+     * the duplicate as for any other pair of requests.
+     *
+     * @param moderator the caller's Casdoor subject (ROLE_MOD/ADMIN/SUPERADMIN)
+     * @param target    the remote server name to block
+     * @param reason    the moderator's justification; may be {@code null}
+     * @param scope     the caller's tenant scope, which stamps and pins {@code domain}
+     * @return the request that now stands for the block, and whether it is new
+     */
+    public Mono<FiledInstanceBlock> fileInstanceBlock(String moderator, String target, String reason,
+                                                      PrincipalDomain scope) {
+        String host = normaliseHost(target);
+        if (host.isEmpty()) {
+            return Mono.error(new ResponseStatusException(BAD_REQUEST, "target is required"));
+        }
+        String domain = domainForWrite(scope);
+        return repo.findFirstByKindAndTargetAndDomainAndStatusInOrderByTsAsc(
+                        "instance-block", host, domain, OPEN_STATUSES)
+                .flatMap(open -> {
+                    if ("referred".equals(open.getStatus())) {
+                        return Mono.just(new FiledInstanceBlock(open, false));
+                    }
+                    open.setStatus("referred");
+                    open.setModReferrer(moderator);
+                    open.setTs(Instant.now());
+                    return repo.save(open).map(saved -> new FiledInstanceBlock(saved, false));
+                })
+                .switchIfEmpty(Mono.defer(() -> {
+                    ModerationRequest r = new ModerationRequest();
+                    r.setRequester(moderator);
+                    r.setModReferrer(moderator);
+                    r.setKind("instance-block");
+                    r.setTarget(host);
+                    r.setReason(reason);
+                    r.setStatus("referred");
+                    r.setDomain(domain);
+                    r.setTs(Instant.now());
+                    return repo.save(r).map(saved -> new FiledInstanceBlock(saved, true));
+                }));
+    }
+
+    /** Lower-case, trimmed, with one trailing dot removed: the form a server name is compared in. */
+    static String normaliseHost(String target) {
+        String h = target == null ? "" : target.trim().toLowerCase(Locale.ROOT);
+        return h.endsWith(".") ? h.substring(0, h.length() - 1) : h;
     }
 
     /**
