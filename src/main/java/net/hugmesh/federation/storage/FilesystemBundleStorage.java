@@ -7,6 +7,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -45,12 +46,39 @@ public class FilesystemBundleStorage implements BundleStorage {
                 // staging copy and reuse the existing version directory.
                 deleteRecursively(stagingDir);
             } else {
-                Files.move(stagingDir, versionDir, StandardCopyOption.ATOMIC_MOVE);
+                moveIntoPlace(stagingDir, versionDir);
             }
             return PREFIX + versionDir;
         } catch (IOException ex) {
             deleteRecursively(stagingDir);
             throw new ResponseStatusException(BAD_REQUEST, "bundle install failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Rename the staged tree into place. The staging directory lives under the JVM temp dir,
+     * which in a container is a different filesystem from the bundles volume, so an atomic
+     * rename can be impossible. Fall back to a copy through a sibling temp name and then a
+     * rename on the target filesystem, so a half-copied version directory is never visible.
+     */
+    private static void moveIntoPlace(Path stagingDir, Path versionDir) throws IOException {
+        try {
+            Files.move(stagingDir, versionDir, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException crossDevice) {
+            Path partial = versionDir.resolveSibling(versionDir.getFileName() + ".partial");
+            deleteRecursively(partial);
+            try (var walk = Files.walk(stagingDir)) {
+                for (Path from : (Iterable<Path>) walk::iterator) {
+                    Path to = partial.resolve(stagingDir.relativize(from).toString());
+                    if (Files.isDirectory(from)) {
+                        Files.createDirectories(to);
+                    } else {
+                        Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+            Files.move(partial, versionDir, StandardCopyOption.ATOMIC_MOVE);
+            deleteRecursively(stagingDir);
         }
     }
 
