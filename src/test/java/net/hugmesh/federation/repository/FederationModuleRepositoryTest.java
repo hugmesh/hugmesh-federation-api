@@ -88,8 +88,8 @@ class FederationModuleRepositoryTest {
                 .filter(u -> u != null && BRANDED_REMOTE_ENTRY.matcher(u).matches())
                 .toList();
         // forum, mastodon, matrix, games, wiki, mod, apidocs, user, owncast, tube,
-        // character-forge, character-studio, home.
-        assertThat(branded).hasSize(13);
+        // character-forge, character-studio.
+        assertThat(branded).hasSize(12);
         assertThat(branded).allSatisfy(u -> assertThat(u).startsWith("http://hugmesh-"));
     }
 
@@ -137,21 +137,6 @@ class FederationModuleRepositoryTest {
                 .collectList().block();
         assertThat(enabled).extracting(FederationModule::getSlug)
                 .doesNotContain("character-forge");
-    }
-
-    @Test
-    void homeModule_isOffByDefault_visibleToItsUsers_andNeverOnTheShellsHomePage() {
-        FederationModule home = repo.findBySlug("home").block();
-        assertThat(home).isNotNull();
-        assertThat(home.isEnabled()).isFalse();
-        // 'internal' would hide it from everyone but admins; its users hold ROLE_HOME.
-        assertThat(home.getVisibility()).isEqualTo("public");
-        assertThat(home.getExposedModule()).isEqualTo("./Home");
-        assertThat(home.getRemoteEntryUrl()).isEqualTo("http://hugmesh-home-ui:8080/remoteEntry.json");
-        assertThat(home.getMetadata()).contains("\"mountAt\":\"/building\"");
-        assertThat(home.getMetadata()).contains("\"requiresRole\":\"home\"");
-        // It lands in the domain the other first-party modules are in.
-        assertThat(home.getDomain()).isEqualTo(repo.findBySlug("forum").block().getDomain());
     }
 
     private void assertOptionalService(String slug, String displayName,

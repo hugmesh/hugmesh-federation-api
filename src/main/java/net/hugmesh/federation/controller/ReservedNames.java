@@ -80,9 +80,6 @@ public final class ReservedNames {
             // /bff/character-forge/**) — a dedicated first-segment route prefix
             // (canonical reserved-prefixes.yaml rev 9).
             "character-forge",
-            // home: the host shell's own public page; building: the Home and building UI,
-            // served at /building/** (canonical reserved-prefixes.yaml rev 10/11).
-            "home", "building",
             // --- be-gateway route prefixes / publicly-routable homeserver surfaces ---
             // _synapse + media: PUBLICLY-ROUTABLE homeserver client surfaces the
             // route-access seed deploys — /_synapse/** (Matrix Synapse-compat,
