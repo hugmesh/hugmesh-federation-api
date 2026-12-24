@@ -124,7 +124,10 @@ public final class ReservedNames {
             // reference as literal first-segment url_patterns — distinct literal
             // segments from the already-reserved bare favicon label above (canonical
             // reserved-prefixes.yaml rev 5).
-            "index.html", "favicon.ico", "importmap.json", "remoteEntry.json");
+            "index.html", "favicon.ico", "importmap.json", "remoteEntry.json",
+            // apple-touch-icon.png: the fe-gateway route that sends a domain's own touch
+            // icon to admin-bff (canonical reserved-prefixes.yaml rev 12, #1587).
+            "apple-touch-icon.png");
 
     /** Whether a candidate first-label / username is reserved (case-insensitive). */
     public static boolean isReserved(String label) {
